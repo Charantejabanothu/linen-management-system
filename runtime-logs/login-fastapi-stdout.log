@@ -1,8 +1,0 @@
-
-> login:dev
-> npm --prefix ./login-linen/login-linen run dev -- --host localhost --port 5173
-
-
-> login-linen@0.0.0 dev
-> vite --host localhost --port 5173
-

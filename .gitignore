@@ -2,3 +2,6 @@ runtime-logs/*.json
 python/__pycache__/
 .env
 python/.env
+
+runtime-logs/
+*.log
