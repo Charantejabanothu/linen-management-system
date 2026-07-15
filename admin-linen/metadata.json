@@ -1,0 +1,6 @@
+{
+  "name": "Linen Management System",
+  "description": "Hospital linen tracking system covering inventory, laundry cycles, and staff efficiency.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

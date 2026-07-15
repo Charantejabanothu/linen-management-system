@@ -1,0 +1,21 @@
+{
+  "name": "linen-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix ./backend run dev",
+    "api": "npm run api:fastapi",
+    "api:dev": "npm run api:fastapi",
+    "api:fastapi": "python -m uvicorn fastapi_app:app --app-dir python --host localhost --port 5000",
+    "api:fastapi:reload": "python -m uvicorn fastapi_app:app --app-dir python --host localhost --port 5000 --reload",
+    "login": "npm --prefix ./login-linen/login-linen run dev -- --host localhost --port 5173",
+    "login:dev": "npm --prefix ./login-linen/login-linen run dev -- --host localhost --port 5173",
+    "dashboard": "npm --prefix ./backend run dev",
+    "dashboard:dev": "npm --prefix ./backend run dev",
+    "admin": "npm --prefix ./admin-linen run dev",
+    "admin:dev": "npm --prefix ./admin-linen run dev",
+    "user": "npm --prefix ./user-linen/user-linen run dev -- --host localhost --port 5174",
+    "user:dev": "npm --prefix ./user-linen/user-linen run dev -- --host localhost --port 5174",
+    "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\start-local.ps1",
+    "build": "npm --prefix ./backend run build"
+  }
+}

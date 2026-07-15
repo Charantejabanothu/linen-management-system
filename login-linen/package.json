@@ -1,0 +1,9 @@
+{
+  "name": "linen-management-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix login-linen run dev",
+    "build": "npm --prefix login-linen run build",
+    "lint": "npm --prefix login-linen run lint"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "users": [],
+  "linen": [],
+  "complaints": [],
+  "feedback": [],
+  "operations": {
+    "batches": [
+      {
+        "id": "batch-1",
+        "weight": 24.5,
+        "type": "sheets",
+        "status": "completed",
+        "assignedTo": "staff-3",
+        "startedAt": "2026-06-30T04:40:18.906Z",
+        "estimatedMinutes": 15,
+        "elapsedMinutes": 15,
+        "batchNumber": "B-201",
+        "linenType": "Patient Gowns (Standard Unisex)"
+      },
+      {
+        "id": "batch-2",
+        "weight": 30,
+        "type": "sheets",
+        "status": "completed",
+        "assignedTo": "staff-2",
+        "startedAt": "2026-06-30T04:20:18.907Z",
+        "estimatedMinutes": 35,
+        "elapsedMinutes": 35,
+        "batchNumber": "B-202",
+        "linenType": "Ward Bed Sheets (Single)"
+      },
+      {
+        "id": "batch-3",
+        "weight": 21,
+        "type": "sheets",
+        "status": "completed",
+        "assignedTo": "staff-4",
+        "startedAt": "2026-06-30T04:05:18.907Z",
+        "estimatedMinutes": 50,
+        "elapsedMinutes": 50,
+        "batchNumber": "B-203",
+        "linenType": "ICU Heavy-Duty Sheets"
+      },
+      {
+        "id": "batch-4",
+        "weight": 15,
+        "type": "sheets",
+        "status": "completed",
+        "assignedTo": "staff-1",
+        "startedAt": "2026-06-30T04:50:18.907Z",
+        "estimatedMinutes": 5,
+        "elapsedMinutes": 5,
+        "batchNumber": "B-199",
+        "linenType": "Surgical Scrubs (Teal - M)"
+      }
+    ]
+  },
+  "counters": {
+    "users": 0,
+    "linen": 0,
+    "complaints": 0,
+    "feedback": 0
+  }
+}

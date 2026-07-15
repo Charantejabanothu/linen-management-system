@@ -1,0 +1,139 @@
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+table {
+  border-spacing: 0;
+}
+
+input::placeholder {
+  color: #0369a1;
+  opacity: 1;
+}
+
+input:focus {
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.18);
+}
+
+.login-screen {
+  background-color: #f8fafc !important;
+}
+
+.login-card {
+  background: #ffffff !important;
+  box-shadow: 0 24px 36px -21px rgba(14, 116, 144, 0.3),
+    0 16px 34px -22px rgba(14, 116, 144, 0.24) !important;
+}
+
+.login-hospital-name,
+.login-page-title,
+.login-subtitle,
+.login-form-title,
+.login-role-tab,
+.login-input,
+.login-submit-button {
+  color: #075985 !important;
+}
+
+.login-role-tabs,
+.login-role-tab,
+.login-input {
+  border-color: #cbd5e1 !important;
+  background-color: #f8fafc !important;
+}
+
+.login-role-tab[aria-selected="true"],
+.login-submit-button {
+  background: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.login-role-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  height: 62px;
+  margin-bottom: 22px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px;
+  background: #e2e8f0 !important;
+}
+
+.login-role-tab,
+.login-role-tab[aria-selected="true"] {
+  position: relative;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 0 !important;
+  border-radius: 7px;
+  color: #475569 !important;
+  background: transparent !important;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 220ms ease;
+}
+
+.login-role-tab[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+@media (max-width: 640px) {
+  .login-screen {
+    align-items: stretch !important;
+    min-height: 100svh !important;
+    padding: 16px !important;
+  }
+
+  .login-card {
+    min-height: auto !important;
+    max-width: none !important;
+    padding: 28px 20px 26px !important;
+    border-radius: 10px !important;
+  }
+
+  .login-hospital-name {
+    font-size: 16px !important;
+    letter-spacing: 1.6px !important;
+  }
+
+  .login-page-title {
+    font-size: 24px !important;
+  }
+
+  .login-subtitle,
+  .login-form-title {
+    font-size: 16px !important;
+  }
+
+  .login-role-tabs {
+    height: auto !important;
+    margin-bottom: 22px !important;
+  }
+
+  .login-role-tab {
+    min-height: 44px !important;
+    font-size: 15px !important;
+  }
+
+  .login-input {
+    min-height: 50px !important;
+    font-size: 16px !important;
+  }
+
+  .login-submit-button {
+    min-height: 50px !important;
+    font-size: 16px !important;
+  }
+}

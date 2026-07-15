@@ -1,0 +1,9 @@
+{
+  "name": "user-linen-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix ./user-linen run dev",
+    "build": "npm --prefix ./user-linen run build",
+    "start": "npm --prefix ./user-linen run start"
+  }
+}

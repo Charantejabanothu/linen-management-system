@@ -1,0 +1,12 @@
+
+> react-example@0.0.0 dev
+> vite --host localhost --port 5175
+
+
+  [32m[1mVITE[22m v6.4.3[39m  [2mready in [0m[1m510[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5175[22m/[39m
+[2m1:10:07 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/data/App.tsx, /src/data/index.css[22m
+[2m1:10:18 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/data/App.tsx, /src/data/index.css[22m
+[2m1:10:40 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/data/App.tsx, /src/data/index.css[22m
+[2m1:10:49 PM[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/data/index.css[22m
