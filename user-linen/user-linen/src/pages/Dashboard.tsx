@@ -1,21 +1,22 @@
-// @ts-nocheck
-import React, { useState } from "react";
+import { type FormEvent, useState } from "react";
 import Header from "../components/Header";
 import Sidebar from "../components/Sidebar";
-import LinenCard from "../components/LinenCard";
 
 export default function Dashboard() {
   const [form, setForm] = useState({ itemType: 'BEDSHEET', quantity: 1, roomNo: '', priority: 'Normal', location: 'Pediatrics', desiredDate: '', notes: '' });
 
-  const submit = (e) => {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    console.log('Submitted request', form);
     alert('Request submitted');
   };
 
   return (
     <div>
-      <Header />
+      <Header
+        title="Dashboard"
+        userName="Sarah Jenkins"
+        userRole="Linen Manager"
+      />
 
       <div className="flex">
         <Sidebar />

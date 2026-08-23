@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ChevronDown, LogOut, Menu } from "lucide-react";
+import { Bell, ChevronDown, ClipboardPenLine, Layers, LogOut, Menu, UserRound } from "lucide-react";
 import type { Page } from "../App";
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
   onMenuOpen?: () => void;
   onNavigate?: (page: Page) => void;
   onLogout?: () => void;
+  notificationCount?: number;
 };
 
 export default function Header({
@@ -18,6 +19,7 @@ export default function Header({
   onMenuOpen,
   onNavigate,
   onLogout,
+  notificationCount = 0,
 }: Props): React.ReactElement {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
@@ -34,37 +36,59 @@ export default function Header({
   }, []);
 
   return (
-    <header ref={ref} className="user-header min-h-16 bg-blue-600 border-b border-blue-700 flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8 relative">
-      <div className="flex shrink-0 items-center gap-3">
+    <header ref={ref} className="user-header relative z-30 flex min-h-20 items-center justify-between gap-3 border-b border-[#bfdbfe] bg-white px-4 py-3 shadow-[0_2px_18px_rgba(37,99,235,0.10)] sm:px-6 lg:px-8">
+      <div className="flex min-w-0 flex-1 items-center gap-4 lg:flex-none">
         <button
           type="button"
           aria-label="Open navigation"
           onClick={onMenuOpen}
-          className="user-header-menu-button rounded-lg p-2 text-white hover:bg-blue-700"
+          className="user-header-menu-button rounded-lg p-2 text-[#2563eb] hover:bg-[#eff6ff] lg:hidden"
         >
           <Menu size={22} />
         </button>
-        <span className="user-header-brand text-sm font-bold text-white sm:text-base">
+        <span className="user-header-logo inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg shadow-[0_10px_22px_rgba(37,99,235,0.22)]">
+          <Layers size={25} />
+        </span>
+        <span className="user-header-brand truncate text-lg font-bold text-[#17213d] sm:text-2xl">
           Linen Management System
         </span>
       </div>
 
-      <h1 className="user-header-title hidden min-w-0 flex-1 truncate text-center text-base font-semibold text-white sm:block sm:text-lg md:absolute md:left-1/2 md:max-w-[45%] md:-translate-x-1/2">
-        {title}
-      </h1>
+      <div className="user-header-title hidden min-w-0 flex-1 items-center justify-center gap-3 text-center text-base font-bold text-[#2563eb] lg:absolute lg:left-1/2 lg:flex lg:max-w-[36%] lg:-translate-x-1/2 lg:text-xl">
+        <ClipboardPenLine size={28} />
+        <h1 className="truncate">{title}</h1>
+      </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          className="user-header-bell relative hidden h-11 w-11 items-center justify-center rounded-full text-[#52627f] hover:bg-[#f4f6ff] sm:inline-flex"
+          aria-label={notificationCount > 0 ? `${notificationCount} notifications` : "Open notifications"}
+          onClick={() => onNavigate?.("notifications")}
+        >
+            <Bell size={24} />
+            {notificationCount > 0 && (
+              <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#2563eb] px-1 text-[11px] font-bold text-white">
+                {notificationCount}
+              </span>
+            )}
+        </button>
         <div className="relative">
           <button
             aria-expanded={open}
             onClick={() => setOpen((s) => !s)}
-            className="user-header-user-button flex max-w-[42vw] items-center gap-2 rounded-lg border border-blue-400 bg-blue-700 px-3 py-2 text-sm text-white hover:bg-blue-800 sm:max-w-none sm:px-4"
+            className="user-header-user-button flex max-w-[42vw] items-center gap-3 rounded-full border border-[#93c5fd] bg-[#f8fbff] px-2.5 py-1.5 text-sm text-[#17213d] shadow-sm hover:bg-[#eef6ff] sm:max-w-none sm:px-3.5"
           >
-            <span className="truncate">{userName}</span>
-            <span className="hidden text-xs font-medium uppercase text-gray-500 sm:inline">
-              {userRole}
+            <span className="user-header-avatar inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#d9edff]">
+              <UserRound size={24} />
             </span>
-            <ChevronDown size={16} />
+            <span className="hidden min-w-0 text-left sm:block">
+              <span className="block truncate text-base font-bold leading-5">{userName}</span>
+              <span className="block text-xs font-semibold uppercase tracking-wide text-[#56627e]">
+                {userRole}
+              </span>
+            </span>
+            <ChevronDown size={18} className="text-[#52627f]" />
           </button>
 
           {open && (

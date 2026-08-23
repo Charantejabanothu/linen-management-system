@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import './App.css'
 
-type RequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Completed'
+type RequestStatus = 'Pending' | 'Accepted' | 'Rejected' | 'Issued' | 'Received' | 'Completed'
 
 type LinenRequest = {
   id: number
@@ -18,8 +18,8 @@ type ApiError = {
   message?: string
 }
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
-const statuses: RequestStatus[] = ['Pending', 'Approved', 'Rejected', 'Completed']
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const statuses: RequestStatus[] = ['Accepted', 'Rejected', 'Issued', 'Received', 'Completed']
 
 async function parseResponse<T>(response: Response): Promise<T> {
   const data = (await response.json()) as T & ApiError

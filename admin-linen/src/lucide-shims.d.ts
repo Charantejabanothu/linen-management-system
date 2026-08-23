@@ -9,6 +9,13 @@ declare module 'lucide-react' {
   export const AlertCircle: any;
   export const TrendingUp: any;
   export const Inbox: any;
+  export const Send: any;
+  export const Droplets: any;
+  export const ClipboardList: any;
+  export const PackageCheck: any;
+  export const ClipboardCheck: any;
+  export const PackageSearch: any;
+  export const UserRound: any;
   export const CheckCircle2: any;
   export const Trash2: any;
   export const Clock: any;

@@ -55,20 +55,12 @@ type ApiError = {
   message?: string;
 };
 
-function getDefaultApiUrl() {
-  if (typeof window === "undefined") {
-    return "http://localhost:5000";
-  }
-
-  return `${window.location.protocol}//${window.location.hostname || "localhost"}:5000`;
-}
-
-const API_URL = import.meta.env.VITE_API_URL || getDefaultApiUrl();
+const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export type AuthUser = {
   fullName: string;
   userId: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "support";
 };
 
 async function parseResponse<T>(response: Response): Promise<T> {
@@ -87,6 +79,7 @@ export async function registerUser(input: {
   phone: string;
   userId: string;
   password: string;
+  role: "user" | "admin";
 }) {
   const response = await fetch(`${API_URL}/api/auth/register`, {
     method: "POST",
@@ -104,7 +97,7 @@ export async function registerUser(input: {
 export async function loginUser(input: {
   userId: string;
   password: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "support";
 }) {
   const response = await fetch(`${API_URL}/api/auth/login`, {
     method: "POST",
@@ -125,6 +118,7 @@ export async function resetPassword(input: {
   email: string;
   phone: string;
   password: string;
+  role: "user" | "admin" | "support";
 }) {
   const response = await fetch(`${API_URL}/api/auth/reset-password`, {
     method: "POST",

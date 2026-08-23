@@ -10,6 +10,8 @@ declare module 'react' {
 
   export function useEffect(callback: () => void | (() => void), deps?: any[]): void;
 
+  export function useMemo<T>(factory: () => T, deps?: any[]): T;
+
   export function useRef<T>(initialValue: T): { current: T };
 
   export const Fragment: any;
@@ -24,6 +26,8 @@ declare namespace React {
 }
 
 declare namespace JSX {
+  type Element = any;
+
   interface IntrinsicElements {
     [elemName: string]: any;
   }

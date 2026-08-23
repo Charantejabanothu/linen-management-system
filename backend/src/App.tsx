@@ -15,8 +15,8 @@ import "./styles.css";
 type Role = "user" | "admin";
 
 function getSessionRole() {
-  const isAuthenticated = localStorage.getItem("isAuthenticated") === "true";
-  const role = localStorage.getItem("userRole");
+  const isAuthenticated = sessionStorage.getItem("isAuthenticated") === "true";
+  const role = sessionStorage.getItem("userRole");
 
   if (!isAuthenticated || (role !== "user" && role !== "admin")) {
     return null;
@@ -48,9 +48,13 @@ function ProtectedRoute({
 function PortalLayout() {
   const navigate = useNavigate();
   const role = getSessionRole();
-  const userName = localStorage.getItem("userName") || "Signed in";
+  const userName = sessionStorage.getItem("userName") || "Signed in";
 
   const logout = () => {
+    sessionStorage.removeItem("isAuthenticated");
+    sessionStorage.removeItem("userRole");
+    sessionStorage.removeItem("userId");
+    sessionStorage.removeItem("userName");
     localStorage.removeItem("isAuthenticated");
     localStorage.removeItem("userRole");
     localStorage.removeItem("userId");

@@ -147,7 +147,7 @@ nav a.active {
 
 .role-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   position: relative;
   margin-bottom: 1rem;
   border-radius: 8px;
@@ -160,7 +160,7 @@ nav a.active {
   top: 0.35rem;
   bottom: 0.35rem;
   left: 0.35rem;
-  width: calc(50% - 0.35rem);
+  width: calc(33.333% - 0.35rem);
   border-radius: 6px;
   background: white;
   box-shadow: 0 3px 10px rgba(14, 116, 144, 0.12);
@@ -170,6 +170,10 @@ nav a.active {
 
 .role-tabs.admin-active::before {
   transform: translateX(100%);
+}
+
+.role-tabs.support-active::before {
+  transform: translateX(200%);
 }
 
 .role-tabs button {
@@ -293,6 +297,63 @@ select {
 .notice.error {
   color: #075985;
   background: #e0f2fe;
+}
+
+.support-credentials-panel {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 0.85rem;
+  background: #f0f9ff;
+}
+
+.support-credentials-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #075985;
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.support-credentials-empty {
+  margin: 0;
+  color: #0369a1;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.support-credential-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 0.8rem;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 0.7rem;
+  color: #0f3f5f;
+  background: white;
+  text-align: left;
+}
+
+.support-credential-row strong {
+  grid-column: 1 / -1;
+}
+
+.support-credential-row span {
+  color: #0369a1;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.support-credential-row em {
+  align-self: end;
+  color: #0284c7;
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 900;
 }
 
 .request-list {

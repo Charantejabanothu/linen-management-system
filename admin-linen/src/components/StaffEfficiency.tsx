@@ -100,8 +100,8 @@ export default function StaffEfficiency({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center p-4 bg-zinc-900 border border-zinc-800 rounded-xl gap-4">
+    <div className="admin-staff-page space-y-6">
+      <div className="admin-staff-hero flex flex-col md:flex-row justify-between items-start md:items-center p-4 bg-zinc-900 border border-zinc-800 rounded-xl gap-4">
         <div>
           <h2 className="text-md font-sans font-bold text-white flex items-center gap-2">
             <Users className="w-5 h-5 text-blue-400" />
@@ -114,7 +114,7 @@ export default function StaffEfficiency({
 
         <button
           onClick={() => setIsAdding(!isAdding)}
-          className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shrink-0"
+          className="admin-staff-add-button w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shrink-0"
         >
           <UserPlus className="w-4 h-4" />
           Onboard Attendant
@@ -126,7 +126,7 @@ export default function StaffEfficiency({
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           onSubmit={handleRegisterStaff}
-          className="p-4 sm:p-5 bg-zinc-900 border border-blue-900/10 rounded-xl space-y-4"
+          className="admin-staff-form p-4 sm:p-5 bg-zinc-900 border border-blue-900/10 rounded-xl space-y-4"
         >
           <div className="border-b border-zinc-850 pb-2">
             <h4 className="text-xs font-bold text-blue-400 font-mono">STAFF ENROLLMENT INTERFACE</h4>
@@ -189,8 +189,8 @@ export default function StaffEfficiency({
         </motion.form>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900">
-        <table className="w-full min-w-[940px] border-collapse text-left xl:min-w-0">
+      <div className="admin-staff-table-wrap overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900">
+        <table className="admin-staff-table w-full min-w-[940px] border-collapse text-left xl:min-w-0">
           <thead className="border-b border-zinc-800 bg-zinc-950">
             <tr className="text-[10px] font-mono uppercase text-zinc-500">
               <th className="px-4 py-3 font-semibold">Attendant</th>
@@ -205,7 +205,7 @@ export default function StaffEfficiency({
           <tbody className="divide-y divide-zinc-800">
             {staff.map((attendant) => {
               let statusBadge = (
-                <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[10px] font-bold text-blue-400">
+                <span className="admin-staff-status is-active inline-flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[10px] font-bold text-blue-400">
                   <Circle className="h-2.5 w-2.5 fill-current text-blue-400 animate-pulse" />
                   Active
                 </span>
@@ -213,14 +213,14 @@ export default function StaffEfficiency({
 
               if (attendant.status === 'break') {
                 statusBadge = (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[10px] font-bold text-blue-400">
+                  <span className="admin-staff-status is-break inline-flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[10px] font-bold text-blue-400">
                     <Coffee className="h-3.5 w-3.5" />
                     On break
                   </span>
                 );
               } else if (attendant.status === 'offline') {
                 statusBadge = (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-[10px] font-semibold text-zinc-400">
+                  <span className="admin-staff-status is-offline inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-[10px] font-semibold text-zinc-400">
                     <LogOut className="h-3.5 w-3.5 text-zinc-500" />
                     Offline
                   </span>
@@ -252,14 +252,14 @@ export default function StaffEfficiency({
                     <div className="mt-0.5 text-[10px] font-mono text-zinc-500">{attendant.id}</div>
                   </td>
                   <td className="px-3 py-3">
-                    <span className="inline-flex rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-mono text-zinc-400">
+                    <span className={`admin-staff-role admin-staff-role-${attendant.role.toLowerCase().replace(/\s+/g, '-')} inline-flex rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-mono text-zinc-400`}>
                       {attendant.role}
                     </span>
                   </td>
                   <td className="px-3 py-3">{statusBadge}</td>
                   <td className="px-3 py-3 text-right font-mono text-sm font-bold text-white">
                     {attendant.completedToday}
-                    <span className="ml-1 text-[10px] font-normal text-zinc-500">batches</span>
+                    <span className="admin-staff-batches-label ml-1 text-[10px] font-normal text-zinc-500">batches</span>
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-end gap-1 font-mono">
@@ -272,7 +272,7 @@ export default function StaffEfficiency({
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => handleToggleStatus(attendant.id, attendant.status, attendant.name)}
-                        className="inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-[10px] font-mono text-zinc-300 transition hover:bg-zinc-800"
+                        className="admin-staff-action is-cycle inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-[10px] font-mono text-zinc-300 transition hover:bg-zinc-800"
                         title="Cycle attendant status"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -281,7 +281,7 @@ export default function StaffEfficiency({
                       <button
                         onClick={() => handlePerformWork(attendant.id, attendant.name)}
                         disabled={attendant.status !== 'active'}
-                        className="inline-flex items-center gap-1.5 rounded border border-blue-600/20 bg-blue-600/10 px-2.5 py-2 text-[10px] font-mono font-bold text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-30 disabled:hover:bg-blue-600/10"
+                        className="admin-staff-action is-process inline-flex items-center gap-1.5 rounded border border-blue-600/20 bg-blue-600/10 px-2.5 py-2 text-[10px] font-mono font-bold text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-30 disabled:hover:bg-blue-600/10"
                         title="Simulate processing batches"
                       >
                         <Zap className="h-3.5 w-3.5" />

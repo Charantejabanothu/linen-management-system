@@ -12,11 +12,16 @@ export interface LaundryBatch {
   startedAt?: string;
   estimatedMinutes: number;
   elapsedMinutes: number;
+  isDelayed?: boolean;
+  delayReason?: string;
+  delayMinutes?: number;
+  delayedAt?: string;
   // Optional legacy fields
   batchNumber?: string;
   // legacy alias sometimes used in data fixtures
   linenType?: string;
   inventoryDeducted?: boolean;
+  cleaningRecorded?: boolean;
   inventoryAllocations?: Array<{
     itemId: string;
     itemName: string;
@@ -77,4 +82,34 @@ export interface SystemLog {
   type: LogType;
   message: string;
   actor: string;
+}
+
+export interface DirtyCollectionRecord {
+  id: string;
+  itemType: string;
+  department: string;
+  collectedBy: string;
+  supportStaffId?: string | null;
+  userId?: string | null;
+  source?: 'user' | 'support' | 'admin' | 'manual' | string | null;
+  quantity: number;
+  damagedQuantity?: number;
+  collectedAt: string;
+}
+
+export interface CleaningRecord {
+  id: string;
+  itemType: string;
+  cleanedBy: string;
+  quantity: number;
+  cleanedAt: string;
+}
+
+export interface StoreSubmissionRecord {
+  id: string;
+  batchId: string;
+  itemType: string;
+  submittedBy: string;
+  quantity: number;
+  submittedAt: string;
 }

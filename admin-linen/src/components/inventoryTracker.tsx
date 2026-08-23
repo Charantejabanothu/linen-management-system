@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LinenItem, LinenType } from '../types';
+import { CleaningRecord, DirtyCollectionRecord, LaundryBatch, LinenItem, LinenType, StoreSubmissionRecord } from '../types';
 import { 
   Search, 
   Plus, 
@@ -18,13 +18,52 @@ import { motion, AnimatePresence } from 'motion/react';
 
 interface InventoryTrackerProps {
   items: LinenItem[];
+  batches?: LaundryBatch[];
+  dirtyCollections?: DirtyCollectionRecord[];
+  cleaningRecords?: CleaningRecord[];
+  storeSubmissions?: StoreSubmissionRecord[];
   onUpdateItems: (items: LinenItem[]) => void;
+  onAddCleaningRecord?: (record: CleaningRecord) => void;
   onAddLog: (message: string, type: 'info' | 'warning' | 'success' | 'critical', actor: string) => void;
+}
+
+function getInventoryBalanceForItem(item: LinenItem) {
+  const readyToIssue = Math.max(Number(item.available || 0), 0);
+  const dirty = Math.max(Number(item.dirty || 0), 0);
+  const recordedInUse = Math.max(Number(item.inUse || 0), 0);
+  const recordedTotal = Math.max(Number(item.total || 0), 0);
+  const inUse = Math.max(recordedInUse, recordedTotal - readyToIssue - dirty, 0);
+  const total = Math.max(recordedTotal, readyToIssue + inUse + dirty);
+
+  return {
+    total,
+    readyToIssue,
+    inUse,
+    dirty,
+  };
+}
+
+function getLocalDayKey(value: string | Date) {
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value).slice(0, 10);
+  }
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export default function InventoryTracker({
   items,
+  batches = [],
+  dirtyCollections = [],
+  cleaningRecords = [],
+  storeSubmissions = [],
   onUpdateItems,
+  onAddCleaningRecord,
   onAddLog
 }: InventoryTrackerProps) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -46,6 +85,7 @@ export default function InventoryTracker({
   // Quick modification state
   const [quickAdjustId, setQuickAdjustId] = useState<string | null>(null);
   const [adjustAmount, setAdjustAmount] = useState<number>(10);
+  const [auditDateSearch, setAuditDateSearch] = useState('');
 
   // Filter and search
   const filteredItems = items.filter(item => {
@@ -54,6 +94,71 @@ export default function InventoryTracker({
     return matchesSearch && matchesType;
   });
 
+  type DayWiseInventoryRow = {
+    day: string;
+    collected: number;
+    damaged: number;
+    cleaned: number;
+    submitted: number;
+  };
+
+  const dayWiseInventoryData = Array.from(
+    [...dirtyCollections, ...cleaningRecords, ...storeSubmissions].reduce((summary, record) => {
+      const rawDate =
+        'collectedAt' in record
+          ? record.collectedAt
+          : 'cleanedAt' in record
+            ? record.cleanedAt
+            : record.submittedAt;
+      const dayKey = getLocalDayKey(rawDate);
+      const current = summary.get(dayKey) || {
+        day: dayKey,
+        collected: 0,
+        damaged: 0,
+        cleaned: 0,
+        submitted: 0,
+      };
+
+      if ('collectedAt' in record) {
+        current.collected += Number(record.quantity || 0);
+        current.damaged += Number(record.damagedQuantity || 0);
+      } else if ('cleanedAt' in record) {
+        current.cleaned += Number(record.quantity || 0);
+      } else {
+        current.submitted += Number(record.quantity || 0);
+      }
+
+      summary.set(dayKey, current);
+      return summary;
+    }, new Map<string, DayWiseInventoryRow>())
+      .values(),
+  ).sort((a, b) => b.day.localeCompare(a.day));
+  const todayKey = getLocalDayKey(new Date());
+  const dayWiseInventoryRows = dayWiseInventoryData.some((day) => day.day === todayKey)
+    ? dayWiseInventoryData
+    : [{ day: todayKey, collected: 0, damaged: 0, cleaned: 0, submitted: 0 }, ...dayWiseInventoryData];
+  const visibleDayWiseInventoryData = auditDateSearch
+    ? dayWiseInventoryRows.filter((day) => day.day === auditDateSearch)
+    : dayWiseInventoryRows.slice(0, 7);
+  const totalDirtyLinen = items.reduce((sum, item) => sum + getInventoryBalanceForItem(item).dirty, 0);
+  const damagedLinenTotal = dirtyCollections.reduce(
+    (sum, record) => sum + Math.max(Number(record.damagedQuantity || 0), 0),
+    0,
+  );
+  const submittedToday = storeSubmissions
+    .filter((record) => {
+      return getLocalDayKey(record.submittedAt) === todayKey;
+    })
+    .reduce((sum, record) => sum + Number(record.quantity || 0), 0);
+  const totalInProcess = batches
+    .filter((batch) => batch.status !== 'completed')
+    .reduce((sum, batch) => sum + Number(batch.itemCount ?? batch.weight ?? 0), 0);
+  const completedBatches = batches.filter((batch) => batch.status === 'completed');
+  const completedBatchTotal = completedBatches.reduce(
+    (sum, batch) => sum + Number(batch.itemCount ?? batch.weight ?? 0),
+    0,
+  );
+  const cleanReadyTotal = completedBatchTotal;
   // Action: Add new linen item
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,6 +213,13 @@ export default function InventoryTracker({
         const newAvailable = item.available + qtyToWash;
 
         onAddLog(`Quick laundered +${qtyToWash} units of ${item.name}.`, 'success', 'Wash Machine API');
+        onAddCleaningRecord?.({
+          id: `${Date.now()}-${item.id}-${Math.random().toString(36).slice(2)}`,
+          itemType: item.name,
+          cleanedBy: 'Inventory Audit',
+          quantity: qtyToWash,
+          cleanedAt: new Date().toISOString(),
+        });
         return {
           ...item,
           dirty: newDirty,
@@ -184,9 +296,116 @@ export default function InventoryTracker({
             };
 
             return (
-              <div className="space-y-6">
+              <div className="admin-inventory-page space-y-6">
+                <section className="admin-inventory-day-report rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
+                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-500">Day by day inventory movement</p>
+                      <h3 className="mt-1 text-base font-bold text-white">Dirty, Damaged, Cleaning Process, and Submitted Data</h3>
+                    </div>
+                    <div className="relative w-full sm:w-48">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="date"
+                        value={auditDateSearch}
+                        onChange={(event) => setAuditDateSearch(event.target.value)}
+                        className="min-h-9 w-full rounded-md border border-slate-300 bg-white pl-8 pr-2 text-xs font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                      />
+                      {auditDateSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setAuditDateSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-500 hover:text-slate-900"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mb-4 grid gap-3 md:grid-cols-5">
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 shadow-sm">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-rose-700">Dirty Cloths</p>
+                      <p className="mt-1 text-3xl font-bold text-rose-700">{totalDirtyLinen}</p>
+                    </div>
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 shadow-sm">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-blue-700">Damaged Linen</p>
+                      <p className="mt-1 text-3xl font-bold text-blue-700">{damagedLinenTotal}</p>
+                    </div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 shadow-sm">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-700">In Process</p>
+                      <p className="mt-1 text-3xl font-bold text-amber-700">{totalInProcess}</p>
+                    </div>
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700">Clean Ready</p>
+                      <p className="mt-1 text-3xl font-bold text-emerald-700">{cleanReadyTotal}</p>
+                    </div>
+                    <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 shadow-sm">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-700">Submitted Today</p>
+                      <p className="mt-1 text-3xl font-bold text-sky-700">{submittedToday}</p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+                    <table className="min-w-[720px] w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-100">
+                        <tr>
+                          {['Date', 'Collected', 'Damaged', 'Submitted', 'Washed'].map((heading) => (
+                            <th key={heading} className="px-4 py-3 font-mono font-bold uppercase tracking-wider text-slate-600">
+                              {heading}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 bg-white">
+                        {visibleDayWiseInventoryData.map((day) => (
+                          <tr key={day.day} className="text-slate-900 hover:bg-slate-50">
+                            <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-slate-950">
+                              {new Date(`${day.day}T00:00:00`).toLocaleDateString([], {
+                                month: 'short',
+                                day: '2-digit',
+                                year: 'numeric',
+                              })}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex min-w-12 justify-center rounded-full bg-rose-50 px-3 py-1 text-sm font-bold text-rose-700">
+                                {day.collected}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex min-w-12 justify-center rounded-full bg-blue-50 px-3 py-1 text-sm font-bold text-blue-700">
+                                {day.damaged}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex min-w-12 justify-center rounded-full bg-sky-50 px-3 py-1 text-sm font-bold text-sky-700">
+                                {day.submitted}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex min-w-12 justify-center rounded-full bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">
+                                {day.cleaned}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {visibleDayWiseInventoryData.length === 0 && (
+                      <p className="rounded-lg border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">
+                        {auditDateSearch
+                          ? 'No linen history found for the selected date.'
+                          : 'No collection or cleaning data is available yet.'}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {false && (
+                  <>
                 {/* Search and Action Row */}
-                <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 bg-zinc-900/50 p-3 sm:p-4 rounded-xl border border-zinc-800">
+                <div className="admin-inventory-toolbar flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 bg-zinc-900/50 p-3 sm:p-4 rounded-xl border border-zinc-800">
         
                   {/* Search */}
                   <div className="relative flex-1">
@@ -196,7 +415,7 @@ export default function InventoryTracker({
                       placeholder="Search active linen, robes..."
                       value={searchTerm}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 font-sans"
+                      className="admin-inventory-search w-full pl-10 pr-4 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 font-sans"
                     />
                   </div>
 
@@ -207,9 +426,9 @@ export default function InventoryTracker({
                       <button
                         key={category}
                         onClick={() => setSelectedType(category as LinenType | 'All')}
-                        className={`text-xs px-3 py-1.5 rounded-lg border font-mono capitalize transition-all ${
+                        className={`admin-inventory-filter text-xs px-3 py-1.5 rounded-lg border font-mono capitalize transition-all ${
                           selectedType === category
-                            ? 'border-blue-500 bg-blue-500/10 text-blue-300'
+                            ? 'is-active border-blue-500 bg-blue-500/10 text-blue-300'
                             : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:bg-zinc-900'
                         }`}
                       >
@@ -225,7 +444,7 @@ export default function InventoryTracker({
                   {/* Add trigger */}
                   <button
                     onClick={() => setIsAddingMode(!isAddingMode)}
-                    className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shrink-0"
+                    className="admin-inventory-add-button w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     Inject New Stock Item
@@ -241,7 +460,7 @@ export default function InventoryTracker({
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       onSubmit={handleAddItem}
-                      className="bg-zinc-900/80 border border-blue-900/40 p-4 sm:p-5 rounded-xl space-y-4 overflow-hidden"
+                      className="admin-inventory-form bg-zinc-900/80 border border-blue-900/40 p-4 sm:p-5 rounded-xl space-y-4 overflow-hidden"
                     >
                       <div className="border-b border-zinc-800 pb-2">
                         <h3 className="text-sm font-semibold text-blue-300 font-mono">STOCK INJECTION FORM</h3>
@@ -342,7 +561,8 @@ export default function InventoryTracker({
                 {/* Mobile inventory rows */}
                 <div className="grid gap-3 md:hidden">
                   {filteredItems.map((item) => {
-                    const isBelowPar = (item.available + item.inUse) < item.parLevel;
+                    const balance = getInventoryBalanceForItem(item);
+                    const isBelowPar = (balance.readyToIssue + balance.inUse) < item.parLevel;
 
                     return (
                       <motion.article
@@ -376,21 +596,21 @@ export default function InventoryTracker({
 
                         <div className="grid grid-cols-3 divide-x divide-zinc-800 border-b border-zinc-800">
                           <div className="p-3 text-center">
-                            <span className="block text-[9px] font-mono uppercase text-zinc-500">Clean</span>
-                            <strong className="mt-1 block font-mono text-base text-blue-500">{item.available}</strong>
+                            <span className="block text-[9px] font-mono uppercase text-zinc-500">Ready</span>
+                            <strong className="mt-1 block font-mono text-base text-blue-500">{balance.readyToIssue}</strong>
                           </div>
                           <div className="p-3 text-center">
                             <span className="block text-[9px] font-mono uppercase text-zinc-500">In Use</span>
-                            <strong className="mt-1 block font-mono text-base text-blue-500">{item.inUse}</strong>
+                            <strong className="mt-1 block font-mono text-base text-blue-500">{balance.inUse}</strong>
                           </div>
                           <div className="p-3 text-center">
                             <span className="block text-[9px] font-mono uppercase text-zinc-500">Dirty</span>
-                            <strong className="mt-1 block font-mono text-base text-blue-500">{item.dirty}</strong>
+                            <strong className="mt-1 block font-mono text-base text-blue-500">{balance.dirty}</strong>
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between px-4 py-2.5 text-xs text-zinc-500">
-                          <span>Total <strong className="ml-1 text-white">{item.total}</strong></span>
+                          <span>Total <strong className="ml-1 text-white">{balance.total}</strong></span>
                           <span>Par <strong className="ml-1 text-white">{item.parLevel}</strong></span>
                         </div>
 
@@ -446,13 +666,13 @@ export default function InventoryTracker({
                 </div>
 
                 {/* Tablet and desktop inventory table */}
-                <div className="hidden overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 md:block">
-                  <table className="w-full min-w-[920px] border-collapse text-left xl:min-w-0">
+                <div className="admin-inventory-table-wrap hidden overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 md:block">
+                  <table className="admin-inventory-table w-full min-w-[920px] border-collapse text-left xl:min-w-0">
                     <thead className="bg-zinc-950 border-b border-zinc-800">
                       <tr className="text-[10px] font-mono uppercase text-zinc-500">
                         <th className="px-4 py-3 font-semibold">Linen Item</th>
                         <th className="px-3 py-3 font-semibold">Category</th>
-                        <th className="px-3 py-3 text-right font-semibold">Clean</th>
+                        <th className="px-3 py-3 text-right font-semibold">Ready</th>
                         <th className="px-3 py-3 text-right font-semibold">In Use</th>
                         <th className="px-3 py-3 text-right font-semibold">Dirty</th>
                         <th className="px-3 py-3 text-right font-semibold">Total</th>
@@ -463,36 +683,37 @@ export default function InventoryTracker({
                     </thead>
                     <tbody className="divide-y divide-zinc-800">
                       {filteredItems.map((item) => {
-                        const isBelowPar = (item.available + item.inUse) < item.parLevel;
+                        const balance = getInventoryBalanceForItem(item);
+                        const isBelowPar = (balance.readyToIssue + balance.inUse) < item.parLevel;
 
                         return (
                           <motion.tr
                             key={item.id}
                             layout
-                            className={isBelowPar ? 'bg-blue-500/5' : 'hover:bg-zinc-950/40'}
+                            className={`admin-inventory-row ${isBelowPar ? 'is-below-par bg-blue-500/5' : 'is-ok hover:bg-zinc-950/40'}`}
                           >
                             <td className="px-4 py-3">
                               <div className="font-semibold text-sm text-white">{item.name}</div>
                               <div className="mt-0.5 text-[10px] font-mono text-zinc-500">{item.id}</div>
                             </td>
                             <td className="px-3 py-3">
-                              <span className="inline-flex rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-mono uppercase text-zinc-500">
+                              <span className={`admin-inventory-category admin-inventory-category-${item.type} inline-flex rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-mono uppercase text-zinc-500`}>
                                 {item.type}
                               </span>
                             </td>
-                            <td className="px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{item.available}</td>
-                            <td className="px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{item.inUse}</td>
-                            <td className="px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{item.dirty}</td>
-                            <td className="px-3 py-3 text-right font-mono text-sm font-bold text-white">{item.total}</td>
+                            <td className="admin-inventory-number is-clean px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{balance.readyToIssue}</td>
+                            <td className="admin-inventory-number is-use px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{balance.inUse}</td>
+                            <td className="admin-inventory-number is-dirty px-3 py-3 text-right font-mono text-sm font-bold text-blue-500">{balance.dirty}</td>
+                            <td className="admin-inventory-number is-total px-3 py-3 text-right font-mono text-sm font-bold text-white">{balance.total}</td>
                             <td className="px-3 py-3 text-right font-mono text-sm text-zinc-400">{item.parLevel}</td>
                             <td className="px-3 py-3">
                               {isBelowPar ? (
-                                <span className="inline-flex items-center gap-1 rounded border border-blue-500/25 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-600">
+                                <span className="admin-inventory-status is-below inline-flex items-center gap-1 rounded border border-blue-500/25 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-600">
                                   <AlertTriangle className="h-3.5 w-3.5" />
                                   Below par
                                 </span>
                               ) : (
-                                <span className="inline-flex rounded border border-blue-500/20 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-600">
+                                <span className="admin-inventory-status is-ok inline-flex rounded border border-blue-500/20 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-600">
                                   Stock OK
                                 </span>
                               )}
@@ -502,7 +723,7 @@ export default function InventoryTracker({
                                 <button
                                   onClick={() => handleQuickWashAndDry(item.id, 10)}
                                   disabled={item.dirty === 0}
-                                  className="p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
+                                  className="admin-inventory-action is-wash p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
                                   title="Launder 10 units"
                                 >
                                   <RotateCw className="h-3.5 w-3.5" />
@@ -510,7 +731,7 @@ export default function InventoryTracker({
                                 <button
                                   onClick={() => handleMarkAsDirty(item.id, 10)}
                                   disabled={item.available === 0}
-                                  className="p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
+                                  className="admin-inventory-action is-dirty p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
                                   title="Mark 10 units dirty"
                                 >
                                   <TrendingDown className="h-3.5 w-3.5" />
@@ -518,7 +739,7 @@ export default function InventoryTracker({
                                 <button
                                   onClick={() => handleSendToRooms(item.id, 15)}
                                   disabled={item.available === 0}
-                                  className="p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
+                                  className="admin-inventory-action is-assign p-2 rounded border border-blue-500/20 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-30"
                                   title="Assign 15 units"
                                 >
                                   <PlusCircle className="h-3.5 w-3.5" />
@@ -526,14 +747,14 @@ export default function InventoryTracker({
                                 <button
                                   onClick={() => handleCollectFromRooms(item.id, 15)}
                                   disabled={item.inUse === 0}
-                                  className="p-2 rounded border border-zinc-800 bg-zinc-950 text-zinc-500 hover:bg-zinc-800 disabled:opacity-30"
+                                  className="admin-inventory-action is-collect p-2 rounded border border-zinc-800 bg-zinc-950 text-zinc-500 hover:bg-zinc-800 disabled:opacity-30"
                                   title="Collect 15 units"
                                 >
                                   <RefreshCw className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteItem(item.id, item.name)}
-                                  className="p-2 rounded text-zinc-500 hover:bg-blue-500/10 hover:text-blue-500"
+                                  className="admin-inventory-action is-delete p-2 rounded text-zinc-500 hover:bg-blue-500/10 hover:text-blue-500"
                                   title="Delete item"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -552,6 +773,8 @@ export default function InventoryTracker({
                   <div className="rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-12 text-center text-sm text-zinc-500">
                     No linen items match the current search and category.
                   </div>
+                )}
+                  </>
                 )}
               </div>
             );

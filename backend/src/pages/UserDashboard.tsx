@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { createRequest, getRequests, LinenRequest } from "../api";
 
 function UserDashboard() {
-  const savedUserName = localStorage.getItem("userName") || "";
+  const savedUserName = sessionStorage.getItem("userName") || "";
   const [user, setUser] = useState(savedUserName);
   const [roomNo, setRoomNo] = useState("");
   const [item, setItem] = useState("");

@@ -35,9 +35,9 @@ DB_FILE = Path(
 USER_UI_URL = os.environ.get("USER_UI_URL", "http://localhost:5174")
 ADMIN_UI_URL = os.environ.get("ADMIN_UI_URL", "http://localhost:5175")
 
-ALLOWED_STATUSES = {"Accepted", "Rejected", "Issued", "Received"}
+ALLOWED_STATUSES = {"Accepted", "Rejected", "Issued", "Received", "Completed"}
 ALLOWED_PRIORITIES = {"Low", "Normal", "High", "Urgent"}
-OPERATIONAL_STATE_KEYS = {"items", "batches", "cycleTimingRules", "staff", "logs"}
+OPERATIONAL_STATE_KEYS = {"items", "batches", "cycleTimingRules", "staff", "logs", "dirtyCollections", "cleaningRecords", "storeSubmissions", "requestInventoryAssignments", "dirtyCollectionInventoryAssignments"}
 PASSWORD_POLICY_MESSAGE = (
     "Password must be at least 8 characters and include a letter, number, "
     "and special character, e.g. Charan@14"
@@ -131,9 +131,22 @@ def initialize_database() -> None:
               createdAt TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS support_staff (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              fullName TEXT NOT NULL,
+              email TEXT UNIQUE,
+              phone TEXT UNIQUE,
+              userId TEXT NOT NULL UNIQUE,
+              passwordHash TEXT,
+              passwordSalt TEXT,
+              passwordSaltEncoding TEXT DEFAULT 'hex',
+              createdAt TEXT
+            );
+
             CREATE TABLE IF NOT EXISTS linen (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               "user" TEXT NOT NULL,
+              userId TEXT,
               roomNo TEXT NOT NULL,
               item TEXT NOT NULL,
               quantity INTEGER NOT NULL,
@@ -142,6 +155,84 @@ def initialize_database() -> None:
               location TEXT,
               desiredDate TEXT,
               notes TEXT,
+              createdAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS dirty_collections (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              itemType TEXT NOT NULL,
+              department TEXT NOT NULL,
+              collectedBy TEXT NOT NULL,
+              supportStaffId TEXT,
+              userId TEXT,
+              source TEXT NOT NULL DEFAULT 'manual',
+              quantity INTEGER NOT NULL,
+              collectedAt TEXT NOT NULL,
+              createdAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS linen_types (
+              typeKey TEXT PRIMARY KEY,
+              typeName TEXT NOT NULL UNIQUE,
+              description TEXT,
+              createdAt TEXT,
+              updatedAt TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS linen_master (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              linenCode TEXT UNIQUE,
+              itemName TEXT NOT NULL UNIQUE,
+              itemType TEXT NOT NULL DEFAULT 'bedding',
+              sizeLabel TEXT,
+              available INTEGER NOT NULL DEFAULT 0,
+              inUse INTEGER NOT NULL DEFAULT 0,
+              dirty INTEGER NOT NULL DEFAULT 0,
+              inLaundry INTEGER NOT NULL DEFAULT 0,
+              damaged INTEGER NOT NULL DEFAULT 0,
+              total INTEGER NOT NULL DEFAULT 0,
+              parLevel INTEGER NOT NULL DEFAULT 0,
+              departmentDefault TEXT,
+              createdAt TEXT,
+              updatedAt TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS department_linen_usage (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              department TEXT NOT NULL,
+              linenMasterId INTEGER NOT NULL,
+              parLevel INTEGER NOT NULL DEFAULT 0,
+              usualDailyUsage INTEGER NOT NULL DEFAULT 0,
+              notes TEXT,
+              createdAt TEXT,
+              updatedAt TEXT,
+              UNIQUE(department, linenMasterId)
+            );
+
+            CREATE TABLE IF NOT EXISTS linen_movements (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              linenMasterId INTEGER,
+              itemName TEXT NOT NULL,
+              movementType TEXT NOT NULL,
+              department TEXT,
+              quantity INTEGER NOT NULL,
+              actor TEXT,
+              referenceType TEXT,
+              referenceId TEXT,
+              movementAt TEXT NOT NULL,
+              createdAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS linen_loss_damage (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              linenMasterId INTEGER,
+              itemName TEXT NOT NULL,
+              department TEXT,
+              quantity INTEGER NOT NULL,
+              reason TEXT NOT NULL,
+              reportedBy TEXT,
+              notes TEXT,
+              reportedAt TEXT NOT NULL,
               createdAt TEXT NOT NULL
             );
 
@@ -171,12 +262,28 @@ def initialize_database() -> None:
             """
         )
 
+        dirty_collection_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(dirty_collections)").fetchall()
+        }
+        if "userId" not in dirty_collection_columns:
+            connection.execute("ALTER TABLE dirty_collections ADD COLUMN userId TEXT")
+        if "source" not in dirty_collection_columns:
+            connection.execute("ALTER TABLE dirty_collections ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+
+        linen_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(linen)").fetchall()
+        }
+        if "userId" not in linen_columns:
+            connection.execute("ALTER TABLE linen ADD COLUMN userId TEXT")
+
         seed_database_table(connection, "users", STATE.get("users", []), [
             "id", "fullName", "email", "phone", "userId", "role", "department",
             "legacyPassword", "passwordHash", "passwordSalt", "passwordSaltEncoding", "createdAt",
         ])
         seed_database_table(connection, "linen", STATE.get("linen", []), [
-            "id", "user", "roomNo", "item", "quantity", "status", "priority",
+            "id", "user", "userId", "roomNo", "item", "quantity", "status", "priority",
             "location", "desiredDate", "notes", "createdAt",
         ])
         seed_database_table(connection, "complaints", STATE.get("complaints", []), [
@@ -219,13 +326,29 @@ def clean_text(value: Any) -> str:
 def role_from_user_id(user_id: str) -> str:
     if user_id.startswith("ADMIN"):
         return "admin"
+    if user_id.startswith("SUPPORT"):
+        return "support"
     if user_id.startswith("USER"):
         return "user"
     return ""
 
 
+def normalize_account_role(role: Any) -> str:
+    normalized = clean_text(role).lower().replace("_", " ").replace("-", " ")
+    role_aliases = {
+        "admin": "admin",
+        "administrator": "admin",
+        "user": "user",
+        "patient": "user",
+        "staff": "support",
+        "support": "support",
+        "support staff": "support",
+    }
+    return role_aliases.get(normalized, "")
+
+
 def redirect_url(role: str) -> str:
-    return ADMIN_UI_URL if role == "admin" else USER_UI_URL
+    return ADMIN_UI_URL if role in {"admin", "support"} else USER_UI_URL
 
 
 def get_salt_bytes(salt: str, salt_encoding: str = "hex") -> bytes:
@@ -270,9 +393,19 @@ def public_user(user: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def linen_rows(user: str = "") -> list[dict[str, Any]]:
+def linen_rows(user: str = "", user_id: str = "") -> list[dict[str, Any]]:
     with open_database() as connection:
-        if user:
+        if user_id and user:
+            rows = connection.execute(
+                'SELECT * FROM linen WHERE userId = ? OR "user" = ? ORDER BY createdAt DESC, id DESC',
+                [user_id, user],
+            ).fetchall()
+        elif user_id:
+            rows = connection.execute(
+                "SELECT * FROM linen WHERE userId = ? ORDER BY createdAt DESC, id DESC",
+                [user_id],
+            ).fetchall()
+        elif user:
             rows = connection.execute(
                 'SELECT * FROM linen WHERE "user" = ? ORDER BY createdAt DESC, id DESC',
                 [user],
@@ -298,6 +431,14 @@ def feedback_rows() -> list[dict[str, Any]]:
             "SELECT * FROM feedback ORDER BY createdAt DESC, id DESC",
         ).fetchall()
     return [row_to_dict(row) for row in rows]
+
+
+def dirty_collection_rows() -> list[dict[str, Any]]:
+    with open_database() as connection:
+        rows = connection.execute(
+            "SELECT * FROM dirty_collections ORDER BY collectedAt DESC, id DESC",
+        ).fetchall()
+    return [{**row_to_dict(row), "id": str(row["id"])} for row in rows]
 
 
 def sync_database_lists_to_state() -> None:
@@ -378,6 +519,9 @@ class LinenApiHandler(BaseHTTPRequestHandler):
             elif path == "/api/operations":
                 with state_lock:
                     operations = dict(STATE["operations"])
+                    table_dirty_collections = dirty_collection_rows()
+                    if table_dirty_collections:
+                        operations["dirtyCollections"] = table_dirty_collections
                 self.json_response({"success": True, "state": operations})
             elif path == "/api/operations/events":
                 self.handle_sse("operational-state", None)
@@ -395,8 +539,9 @@ class LinenApiHandler(BaseHTTPRequestHandler):
                 self.handle_sse("feedback", rows)
             elif path == "/api/linen":
                 user = clean_text(query.get("user", [""])[0])
+                user_id = clean_text(query.get("userId", [""])[0]).upper()
                 with state_lock:
-                    rows = linen_rows(user)
+                    rows = linen_rows(user, user_id)
                 self.json_response(rows)
             elif path == "/api/complaints":
                 with state_lock:
@@ -405,6 +550,10 @@ class LinenApiHandler(BaseHTTPRequestHandler):
             elif path == "/api/feedback":
                 with state_lock:
                     rows = feedback_rows()
+                self.json_response(rows)
+            elif path == "/api/dirty-collections":
+                with state_lock:
+                    rows = dirty_collection_rows()
                 self.json_response(rows)
             else:
                 self.not_found()
@@ -428,6 +577,8 @@ class LinenApiHandler(BaseHTTPRequestHandler):
                 self.create_complaint(body)
             elif path == "/api/feedback":
                 self.create_feedback(body)
+            elif path == "/api/dirty-collections":
+                self.create_dirty_collections(body)
             else:
                 self.not_found()
         except Exception as error:
@@ -517,7 +668,7 @@ class LinenApiHandler(BaseHTTPRequestHandler):
         phone = clean_text(body.get("phone"))
         user_id = clean_text(body.get("userId")).upper()
         password = body.get("password") if isinstance(body.get("password"), str) else ""
-        role = role_from_user_id(user_id)
+        role = normalize_account_role(body.get("role"))
 
         if not all([full_name, email, phone, user_id, password]):
             self.error_response(
@@ -534,8 +685,8 @@ class LinenApiHandler(BaseHTTPRequestHandler):
             self.error_response("Phone number must contain exactly 10 digits", HTTPStatus.BAD_REQUEST)
             return
 
-        if not role:
-            self.error_response("Login ID must start with USER or ADMIN", HTTPStatus.BAD_REQUEST)
+        if role not in {"user", "admin"}:
+            self.error_response("Select Admin or User account type", HTTPStatus.BAD_REQUEST)
             return
 
         if not PASSWORD_POLICY_PATTERN.match(password):
@@ -547,7 +698,21 @@ class LinenApiHandler(BaseHTTPRequestHandler):
                 user["userId"] == user_id or user.get("email") == email or user.get("phone") == phone
                 for user in STATE["users"]
             )
+            with open_database() as connection:
+                support_duplicate = connection.execute(
+                    """
+                    SELECT id FROM support_staff
+                    WHERE userId = ? OR LOWER(COALESCE(email, '')) = ? OR phone = ?
+                    """,
+                    [user_id, email, phone],
+                ).fetchone()
             if duplicate:
+                self.error_response(
+                    "This login ID, email, or phone number is already registered",
+                    HTTPStatus.CONFLICT,
+                )
+                return
+            if support_duplicate:
                 self.error_response(
                     "This login ID, email, or phone number is already registered",
                     HTTPStatus.CONFLICT,
@@ -582,23 +747,35 @@ class LinenApiHandler(BaseHTTPRequestHandler):
     def login(self, body: dict[str, Any]) -> None:
         user_id = clean_text(body.get("userId")).upper()
         password = body.get("password") if isinstance(body.get("password"), str) else ""
-        requested_role = clean_text(body.get("role")).lower()
-        role = role_from_user_id(user_id)
+        requested_role = normalize_account_role(body.get("role"))
+        role = requested_role or role_from_user_id(user_id)
 
         if not user_id or not password:
             self.error_response("Login ID and password are required", HTTPStatus.BAD_REQUEST)
             return
 
         if not role:
-            self.error_response("Login ID must start with USER or ADMIN", HTTPStatus.BAD_REQUEST)
+            self.error_response("Select Admin, User, or Staff login type", HTTPStatus.BAD_REQUEST)
             return
 
         if requested_role and requested_role != role:
             self.error_response(f"This ID is registered for {role} login", HTTPStatus.FORBIDDEN)
             return
 
-        with state_lock:
-            user = next((candidate for candidate in STATE["users"] if candidate["userId"] == user_id), None)
+        if requested_role == "support" or role == "support":
+            with open_database() as connection:
+                row = connection.execute(
+                    "SELECT * FROM support_staff WHERE userId = ?",
+                    [user_id],
+                ).fetchone()
+                user = {**row_to_dict(row), "role": "support"} if row else None
+        else:
+            with state_lock:
+                user = next((candidate for candidate in STATE["users"] if candidate["userId"] == user_id), None)
+
+        if user and requested_role and requested_role != user.get("role"):
+            self.error_response(f"This ID is registered for {user['role']} login", HTTPStatus.FORBIDDEN)
+            return
 
         password_matches = False
         if user and user.get("passwordSalt") and user.get("passwordHash"):
@@ -641,6 +818,7 @@ class LinenApiHandler(BaseHTTPRequestHandler):
         email = clean_text(body.get("email")).lower()
         phone = clean_text(body.get("phone"))
         password = body.get("password") if isinstance(body.get("password"), str) else ""
+        requested_role = normalize_account_role(body.get("role"))
 
         if not all([user_id, email, phone, password]):
             self.error_response(
@@ -649,8 +827,9 @@ class LinenApiHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if not role_from_user_id(user_id):
-            self.error_response("Login ID must start with USER or ADMIN", HTTPStatus.BAD_REQUEST)
+        role = requested_role or role_from_user_id(user_id)
+        if not role:
+            self.error_response("Select Admin, User, or Staff account type", HTTPStatus.BAD_REQUEST)
             return
 
         if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email) or not re.match(r"^\d{10}$", phone):
@@ -664,27 +843,43 @@ class LinenApiHandler(BaseHTTPRequestHandler):
             self.error_response(PASSWORD_POLICY_MESSAGE, HTTPStatus.BAD_REQUEST)
             return
 
-        with state_lock:
-            user = next(
-                (
-                    candidate
-                    for candidate in STATE["users"]
-                    if candidate["userId"] == user_id
-                    and candidate.get("email") == email
-                    and candidate.get("phone") == phone
-                ),
-                None,
-            )
-            if not user:
-                self.error_response("We could not verify those account details", HTTPStatus.UNAUTHORIZED)
-                return
+        password_record = hash_password(password)
+        if role == "support":
+            with open_database() as connection:
+                cursor = connection.execute(
+                    """
+                    UPDATE support_staff
+                    SET passwordHash = ?, passwordSalt = ?, passwordSaltEncoding = ?
+                    WHERE userId = ? AND email = ? AND phone = ?
+                    """,
+                    [password_record["hash"], password_record["salt"], "hex", user_id, email, phone],
+                )
+                connection.commit()
+                if cursor.rowcount == 0:
+                    self.error_response("We could not verify those account details", HTTPStatus.UNAUTHORIZED)
+                    return
+        else:
+            with state_lock:
+                user = next(
+                    (
+                        candidate
+                        for candidate in STATE["users"]
+                        if candidate["userId"] == user_id
+                        and candidate.get("email") == email
+                        and candidate.get("phone") == phone
+                        and candidate.get("role") == role
+                    ),
+                    None,
+                )
+                if not user:
+                    self.error_response("We could not verify those account details", HTTPStatus.UNAUTHORIZED)
+                    return
 
-            password_record = hash_password(password)
-            user["passwordHash"] = password_record["hash"]
-            user["passwordSalt"] = password_record["salt"]
-            user["passwordSaltEncoding"] = "hex"
-            user["legacyPassword"] = None
-            save_state(STATE)
+                user["passwordHash"] = password_record["hash"]
+                user["passwordSalt"] = password_record["salt"]
+                user["passwordSaltEncoding"] = "hex"
+                user["legacyPassword"] = None
+                save_state(STATE)
 
         self.json_response(
             {"success": True, "message": "Password reset successfully. You can now sign in."}
@@ -692,6 +887,7 @@ class LinenApiHandler(BaseHTTPRequestHandler):
 
     def create_linen_request(self, body: dict[str, Any]) -> None:
         user = clean_text(body.get("user"))
+        user_id = clean_text(body.get("userId")).upper()
         room_no = clean_text(body.get("roomNo"))
         item = clean_text(body.get("item"))
         quantity = int(body.get("quantity") or 0)
@@ -714,10 +910,11 @@ class LinenApiHandler(BaseHTTPRequestHandler):
         with state_lock, open_database() as connection:
             cursor = connection.execute(
                 """INSERT INTO linen
-                   ("user", roomNo, item, quantity, status, priority, location, desiredDate, notes, createdAt)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ("user", userId, roomNo, item, quantity, status, priority, location, desiredDate, notes, createdAt)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     user,
+                    user_id or None,
                     room_no,
                     item,
                     quantity,
@@ -831,6 +1028,69 @@ class LinenApiHandler(BaseHTTPRequestHandler):
         broadcast_async("feedback", rows)
         self.json_response(
             {"success": True, "message": "Feedback submitted to admin", "feedback": feedback},
+            HTTPStatus.CREATED,
+        )
+
+    def create_dirty_collections(self, body: dict[str, Any]) -> None:
+        records = body.get("records") if isinstance(body.get("records"), list) else []
+        if not records:
+            self.error_response("At least one dirty collection record is required", HTTPStatus.BAD_REQUEST)
+            return
+
+        created_at = now_iso()
+        inserted_ids: list[int] = []
+        with state_lock, open_database() as connection:
+            for record in records:
+                item_type = clean_text(record.get("itemType")) if isinstance(record, dict) else ""
+                department = clean_text(record.get("department")) if isinstance(record, dict) else ""
+                collected_by = clean_text(record.get("collectedBy")) if isinstance(record, dict) else ""
+                support_staff_id = clean_text(record.get("supportStaffId")).upper() if isinstance(record, dict) else ""
+                user_id = clean_text(record.get("userId")).upper() if isinstance(record, dict) else ""
+                source = clean_text(record.get("source")).lower() if isinstance(record, dict) else ""
+                if source not in {"user", "support", "admin", "manual"}:
+                    source = "manual"
+                collected_at = clean_text(record.get("collectedAt")) if isinstance(record, dict) else ""
+                quantity = int(record.get("quantity") or 0) if isinstance(record, dict) else 0
+
+                if not item_type or not department or not collected_by or quantity <= 0:
+                    self.error_response(
+                        "Item, department, collected member name, and positive quantity are required",
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+                cursor = connection.execute(
+                    """
+                    INSERT INTO dirty_collections
+                      (itemType, department, collectedBy, supportStaffId, userId, source, quantity, collectedAt, createdAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        item_type,
+                        department,
+                        collected_by,
+                        support_staff_id or None,
+                        user_id or None,
+                        source,
+                        quantity,
+                        collected_at or created_at,
+                        created_at,
+                    ],
+                )
+                inserted_ids.append(int(cursor.lastrowid))
+
+            connection.commit()
+            rows = dirty_collection_rows()
+            created_records = [record for record in rows if int(record["id"]) in inserted_ids]
+
+            operations = STATE.setdefault("operations", {})
+            existing_records = operations.get("dirtyCollections") if isinstance(operations.get("dirtyCollections"), list) else []
+            operations["dirtyCollections"] = [*created_records, *existing_records]
+            save_state(STATE)
+
+        broadcast_async("operational-state", {"key": "dirtyCollections", "value": STATE["operations"]["dirtyCollections"]})
+        self.json_response(
+            {"success": True, "message": "Dirty collection saved", "records": created_records},
             HTTPStatus.CREATED,
         )
 
